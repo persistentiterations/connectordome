@@ -19,13 +19,14 @@
   </header>
   <p class="crumb"><a href="/">home</a> / connectors</p>
   <h1>Connectors</h1>
-  <p class="lead">Demonstration listings only. This is not a manufactured ecosystem.</p>
+  <p class="lead">Browse read-only connector examples built with test fixtures, simulation, and sample data.</p>
   <label for="q">Search</label>
   <input id="q" placeholder="name, source, capability">
   <label for="cat">Category</label>
   <select id="cat">
     <option value="">All</option>
   </select>
+  <p id="registry-status" role="status"></p>
   <table>
     <thead>
       <tr><th>NAME</th><th>SOURCE</th><th>TYPE</th><th>CAPABILITIES</th><th>STATUS</th><th>VERSION</th></tr>
@@ -47,18 +48,37 @@
     const cats = ["Industrial","Weather","Earth","Space","Energy","Telecom","Vehicles","Laboratory","Agriculture","Buildings","Computing","Public Data","Simulation","Other"];
     const sel = document.getElementById("cat");
     cats.forEach(c => { const o=document.createElement("option"); o.value=c; o.textContent=c; sel.appendChild(o); });
+    let latestSearch = 0;
     async function load() {
+      const search = ++latestSearch;
       const q = document.getElementById("q").value;
-      const category = sel.value;
-      const r = await fetch("/api/registry?q=" + encodeURIComponent(q) + "&category=" + encodeURIComponent(category));
-      const j = await r.json();
-      const tb = document.getElementById("rows");
-      tb.innerHTML = (j.connectors||[]).map(c => `<tr>
-        <td><a href="/connectors/${c.id}">${c.name}</a></td>
-        <td>${c.source}</td><td>${c.type}</td>
-        <td>${c.capabilities.join(", ")}</td>
-        <td>${c.status}</td><td>${c.version}</td>
-      </tr>`).join("") || "<tr><td colspan=6>none</td></tr>";
+      const params = new URLSearchParams({ q, category: sel.value });
+      const rows = document.getElementById("rows");
+      const status = document.getElementById("registry-status");
+      status.textContent = "Loading demo connectors…";
+      try {
+        const response = await fetch("/api/registry?" + params);
+        if (!response.ok) throw new Error("Registry request failed");
+        const { connectors } = await response.json();
+        if (!Array.isArray(connectors)) throw new Error("Invalid registry data");
+        if (search !== latestSearch) return;
+
+        rows.replaceChildren();
+        for (const connector of connectors) {
+          const row = rows.insertRow();
+          const link = document.createElement("a");
+          link.href = "/connectors/" + encodeURIComponent(connector.id);
+          link.textContent = connector.name;
+          row.insertCell().append(link);
+          const cells = [connector.source, connector.type, connector.capabilities.join(", "), connector.status, connector.version];
+          for (const value of cells) row.insertCell().textContent = value;
+        }
+        status.textContent = connectors.length ? "" : "No demo connectors match your search.";
+      } catch {
+        if (search !== latestSearch) return;
+        rows.replaceChildren();
+        status.textContent = "The demo connectors could not be loaded. Refresh to try again.";
+      }
     }
     document.getElementById("q").addEventListener("input", load);
     sel.addEventListener("change", load);
